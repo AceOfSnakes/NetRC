@@ -6,12 +6,30 @@ set -e
 #DEBHELPER#
 
 if [ "$1" = "configure" ]; then
-    echo "Updating system-wide icon caches for AVRPioRemote..."
+    echo "Updating system-wide icon caches..."
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -f -q /usr/share/icons/hicolor || true
     fi
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications || true
+    fi
+    
+    # ---------------------------------------------------------------------
+    # KDE Sycoca Cache Refresher (Safe for root execution)
+    # ---------------------------------------------------------------------
+    if command -v kbuildsycoca5 >/dev/null 2>&1; then
+        # Loop through all currently active logged-in graphical user sessions
+        # to trigger the refresh inside their specific environment.
+        for user in $(who | awk '{print $1}' | sort -u); do
+            # Ensure the target user actually has a home directory
+            if getent passwd "$user" >/dev/null 2>&1; then
+                user_home=$(getent passwd "$user" | cut -d: -f6)
+                if [ -d "$user_home" ]; then
+                    # Safely drop privileges to run the tool as the local user session
+                    su - "$user" -c "kbuildsycoca5 --noincremental" >/dev/null 2>&1 || true
+                fi
+            fi
+        done
     fi
 fi
 
