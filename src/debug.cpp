@@ -124,6 +124,7 @@ void Debug::display(const Color color, const QString str, bool crypted) {
     QString circ = circle;
     QColor messageColor;
     Color xcolor = color;
+
     if(crypted && !ui->cryptCcheckBox->isChecked()) {
         return;
     }
@@ -151,12 +152,12 @@ void Debug::display(const Color color, const QString str, bool crypted) {
     auto list = data.split("\n");
     foreach (auto dat, list) {
         QLabel *label = new QLabel(dat);
-        label->setStyleSheet(QString("QLabel { color : ")
-                                 .append(mapColored.value(xcolor).name())
-                                 .append("}"));
-
+        label->setTextFormat(Qt::PlainText);
+        label->setStyleSheet(QString("QLabel { color : %1; }")
+                                 .arg(mapColored.value(xcolor).name()));
         label->setFont(ui->listWidget->font());
         QListWidgetItem *item = new QListWidgetItem();
+        item->setSizeHint(label->sizeHint());
         ui->listWidget->addItem(item);
         ui->listWidget->setItemWidget(item, label);
 
