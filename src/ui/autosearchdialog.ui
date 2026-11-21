@@ -122,7 +122,7 @@ It can take some minutes, so please be patient. If after about 5 minutes your de
      <item row="0" column="1">
       <widget class="QLabel" name="inboundLabel">
        <property name="text">
-        <string>⬤ Inbound</string>
+        <string>● Inbound</string>
        </property>
       </widget>
      </item>
@@ -142,7 +142,7 @@ It can take some minutes, so please be patient. If after about 5 minutes your de
      <item row="0" column="2">
       <widget class="QLabel" name="alertLabel">
        <property name="text">
-        <string>⬤ Error</string>
+        <string>● Error</string>
        </property>
       </widget>
      </item>
@@ -162,7 +162,7 @@ It can take some minutes, so please be patient. If after about 5 minutes your de
      <item row="0" column="0">
       <widget class="QLabel" name="outboundLabel">
        <property name="text">
-        <string>⬤ Outbound</string>
+        <string>● Outbound</string>
        </property>
       </widget>
      </item>

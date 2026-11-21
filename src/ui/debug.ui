@@ -191,28 +191,28 @@
      <item row="0" column="0">
       <widget class="QLabel" name="outboundColorLabel">
        <property name="text">
-        <string>⬤ Outbound</string>
+        <string>● Outbound</string>
        </property>
       </widget>
      </item>
      <item row="0" column="3">
       <widget class="QLabel" name="informationColorLabel">
        <property name="text">
-        <string>⬤ Info</string>
+        <string>● Info</string>
        </property>
       </widget>
      </item>
      <item row="0" column="1">
       <widget class="QLabel" name="inboundColorLabel">
        <property name="text">
-        <string>⬤  Inbound</string>
+        <string>●  Inbound</string>
        </property>
       </widget>
      </item>
      <item row="0" column="2">
       <widget class="QLabel" name="alertColorLabel">
        <property name="text">
-        <string>⬤  Error</string>
+        <string>●  Error</string>
        </property>
       </widget>
      </item>
