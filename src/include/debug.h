@@ -67,7 +67,7 @@ private slots:
     void switchAll(int arg1);
 private:
 
-    QString circle = "⬤";
+    QString circle = "●";
 
 
     Ui::Debug *ui;

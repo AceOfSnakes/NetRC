@@ -62,7 +62,7 @@ class AutoSearchDialog : public QDialog
 {
     Q_OBJECT
 private:
-    QString circle = "⬤";
+    QString circle = "●";
     Crypto::CryptoSettings cryptoSettings;
     bool cryptoEnabled = false;
 public:
