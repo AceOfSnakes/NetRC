@@ -19,9 +19,9 @@ echo "2. Compiling Binaries & Building Debian Packages (.deb & .txz)..."
 echo "================================================================="
 # -us -uc skips GPG signing, -b builds binary architecture assets only
 echo "PWD ========== $(pwd)"
-dpkg-buildpackage -a amd64 -us -uc -b && mv ../${PACKAGE_NAME}*$PACKAGE_VERSION* ../..
+dpkg-buildpackage -a amd64 && mv ../${PACKAGE_NAME}*$PACKAGE_VERSION* ../..
 if command -v aarch64-linux-gnu-qmake6 >/dev/null 2>&1; then
-  dpkg-buildpackage -a arm64 -us -uc -b && mv ../${PACKAGE_NAME}*$PACKAGE_VERSION* ../..
+  dpkg-buildpackage -a arm64 && mv ../${PACKAGE_NAME}*$PACKAGE_VERSION* ../..
 fi
 
 echo "================================================================="

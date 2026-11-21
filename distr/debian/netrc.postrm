@@ -3,13 +3,28 @@ set -e
 
 #DEBHELPER#
 
+# This script runs AFTER the files have been physically deleted from the disk
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
-    echo "Cleaning up icon caches..."
+    echo "Cleaning up system-wide icon and desktop databases..."
+    
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -f -q /usr/share/icons/hicolor || true
     fi
+    
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications || true
+    fi
+
+    # Optional: Inform active KDE sessions that the application configuration changed
+    if command -v kbuildsycoca5 >/dev/null 2>&1; then
+        for user in $(who | awk '{print $1}' | sort -u); do
+            if getent passwd "$user" >/dev/null 2>&1; then
+                user_home=$(getent passwd "$user" | cut -d: -f6)
+                if [ -d "$user_home" ]; then
+                    su - "$user" -c "kbuildsycoca5 --noincremental" >/dev/null 2>&1 || true
+                fi
+            fi
+        done
     fi
 fi
 
