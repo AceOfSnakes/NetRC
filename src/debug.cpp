@@ -13,8 +13,10 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 #include "debug.h"
-#include "QCheckBox"
+#include <QCheckBox>
 #include <QListWidget>
+#include <QClipboard>
+#include <QShortcut>
 #include <QMetaEnum>
 #include <QDateTime>
 #include <QStringListModel>
@@ -36,16 +38,27 @@ Debug::Debug(DeviceInterface *deviceInterface, QWidget *parent) :
     connect(ui->commandLine, SIGNAL(editingFinished()), this, SLOT(sendCommand()));
     connect(ui->sendButton, SIGNAL(clicked()), this, SLOT(sendCommand()));
     connect(ui->clearCommandLineButton, SIGNAL(clicked()), this, SLOT(clearCommandLine()));
-    connect(ui->coloredOutputCheckBox, SIGNAL(checkStateChanged(Qt::CheckState)),
-            this, SLOT(changeAgenda()));
 
     ui->maxLines->setText("500");
-    changeAgenda();
 
     foreach(QPushButton *action, this->findChildren<QPushButton*>(
                                       Qt::FindChildrenRecursively)) {
         originalIcons.insert(action->objectName(),action->icon());
     }
+
+    QMetaEnum colorMetaData = QMetaEnum::fromType<Color>();
+    QRegularExpression regex("ColorLabel$");
+    foreach(QLabel *label, this->findChildren<QLabel*>(regex, Qt::FindChildrenRecursively)) {
+        QString color = label->objectName().split("ColorLabel").at(0);
+        bool ok = false;
+        Color m = Color(colorMetaData.keyToValue(color.toUtf8().constData(), &ok));
+        label->setStyleSheet(QString("QLabel{ color : ")
+                                 .append(mapColored.value(m).name())
+                                 .append("}"));
+    }
+
+    //ui->cryptCheckBox->setIcon(QIcon::fromTheme("object-locked")); // or a resource icon ":/icons/key.svg"
+    //ui->cryptCheckBox->setIconSize(QSize(12, 12));
     this->setWindowFlags(windowFlags() &(~Qt::WindowMinMaxButtonsHint));
 
     changeMaxLines();
@@ -65,6 +78,32 @@ Debug::Debug(DeviceInterface *deviceInterface, QWidget *parent) :
     sets.beginGroup("global");
     sets.setValue("debugEnabled", true);
     sets.endGroup();
+
+    // 1. Allow selecting multiple rows (Shift+Click / Ctrl+Click)
+
+    ui->listWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
+
+    // 2. Bind Ctrl+C (or Cmd+C on macOS) to copy selected items
+    QShortcut *copyShortcut = new QShortcut(QKeySequence::Copy, ui->listWidget);
+    copyShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+
+    connect(copyShortcut, &QShortcut::activated, this, [this]() {
+        QStringList selectedTexts;
+        for (int i = 0; i < ui->listWidget->count(); ++i) {
+            QListWidgetItem *item = ui->listWidget->item(i);
+            if (item->isSelected()) {
+                // Example if you used QLabel:
+                if (QLabel *label = qobject_cast<QLabel*>(ui->listWidget->itemWidget(item))) {
+                    selectedTexts << label->text();
+                } else {
+                    selectedTexts << item->text();
+                }
+            }
+        }
+        if (!selectedTexts.isEmpty()) {
+            QApplication::clipboard()->setText(selectedTexts.join("\n"));
+        }
+    });
 }
 
 Debug::~Debug() {
@@ -106,11 +145,7 @@ QWidget *Debug::createColoredWidget(QString & str, Color color){
     QLabel *ret = new QLabel(str);
     QColor messageColor;
 
-    if(ui->coloredOutputCheckBox->isChecked()) {
-        messageColor = mapColored.value(color);
-    } else {
-        messageColor = QColor( "lightgray" );
-    }
+    messageColor = mapColored.value(color);
     ret->setStyleSheet(QString("QLabel { color : ")
                             .append(messageColor.name())
                             .append("}"));
@@ -121,23 +156,12 @@ QWidget *Debug::createColoredWidget(QString & str, Color color){
 
 void Debug::display(const Color color, const QString str, bool crypted) {
     QString htmlColor;
-    QString circ = circle;
-    QColor messageColor;
+    QString circ = mapNonColored.value(color);;
     Color xcolor = color;
 
-    if(crypted && !ui->cryptCcheckBox->isChecked()) {
+    if(crypted && !ui->cryptCheckBox->isChecked()) {
         return;
     }
-
-    if(ui->coloredOutputCheckBox->isChecked()) {
-        messageColor = mapColored.value(color);
-        //ui->textEdit->setTextColor(messageColor);
-    } else {
-        circ = mapNonColored.value(color);
-        messageColor = QColor( "lightgray" );
-        xcolor = information;
-    }
-    //ui->textEdit->setTextColor(messageColor);
 
     QString data =
         QDateTime::currentDateTime()
@@ -236,27 +260,5 @@ void Debug::switchAll(int checkBoxStatus) {
                 QRegularExpression(""),
                 Qt::FindChildrenRecursively)) {
         checkBox->setChecked(checkBoxStatus!= 0);
-    }
-}
-
-void Debug::changeAgenda() {
-    QMetaEnum colorMetaData = QMetaEnum::fromType<Color>();
-    foreach(QLabel *label, this->findChildren<QLabel*>(Qt::FindChildrenRecursively)) {
-        QString color = label->objectName().split("ColorLabel").at(0);
-        bool ok = false;
-        Color m = Color(colorMetaData.keyToValue(color.toUtf8().constData(), &ok));
-        if(label->objectName().endsWith("ColorLabel")){
-            // Colored
-            if(ui->coloredOutputCheckBox->isChecked()) {
-                label->setText(label->text().replace(0, 1, circle));
-                label->setStyleSheet(QString("QLabel { color : ")
-                                         .append(mapColored.value(m).name())
-                                         .append("}"));
-            // Non Colored
-            } else {
-                label->setStyleSheet(QString("QLabel { color : lightgray}"));
-                label->setText(label->text().replace(0, 1, mapNonColored.value(m)));
-            }
-        }
     }
 }

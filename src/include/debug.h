@@ -58,7 +58,6 @@ public slots:
     void writeArray(const QByteArray array, bool crypted = false);
     void readArray(const QByteArray array, bool crypted = false);
 private slots:
-    void changeAgenda();
     void changeMaxLines();
     void pauseClicked();
     void cleanDebugOutput();
@@ -68,7 +67,6 @@ private slots:
 private:
 
     QString circle = "●";
-
 
     Ui::Debug *ui;
     bool pause = false;
