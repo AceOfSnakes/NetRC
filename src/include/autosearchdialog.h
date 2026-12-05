@@ -37,8 +37,9 @@ class RemoteDevice : public QObject
     Q_OBJECT
     QString m_url;
 public:
-    RemoteDevice();
-    RemoteDevice(QString &url);
+    explicit RemoteDevice(QObject *parent = nullptr);
+    explicit RemoteDevice(const QString &url, QObject *parent = nullptr);
+
     void connectRemoteDevice(QString ip, unsigned int port);
     ~RemoteDevice();
     QString ip;
@@ -62,7 +63,6 @@ class AutoSearchDialog : public QDialog
 {
     Q_OBJECT
 private:
-    QString circle = "●";
     Crypto::CryptoSettings cryptoSettings;
     bool cryptoEnabled = false;
 public:
@@ -73,7 +73,12 @@ public:
         {informationColor, QColorConstants::Svg::lightgray},
         {alertColor, QColorConstants::Svg::tomato}
     };
-
+    QMap<DebugColor, QString> mapNonColored {
+        {inboundColor, "<"},
+        {outboundColor, ">"},
+        {informationColor, "-"},
+        {alertColor, "!"}
+    };
     Q_ENUM(DebugColor);
     explicit AutoSearchDialog(QWidget *parent = 0,
                               QString pingCommand = "?RGD",
@@ -82,7 +87,7 @@ public:
                               QString trailer = "",
                               int prefferedPort = 0);
     ~AutoSearchDialog();
-
+    QNetworkAccessManager m_mgr;
     int                     result;
     QString                 trailer;
     QString                 selectedFamily;
@@ -121,11 +126,11 @@ protected:
     QString pingResponseStart;
     QString pingResponseStartOff;
     Crypto  *cryptoEngine = nullptr;
-    QMap<QString,RemoteDevice*>  remoteDevices;
+    QMap<QString, QPointer<RemoteDevice>> remoteDevices;
     QVector<QUdpSocket*>         multicatsSockets;
     QHostAddress                 groupAddress;
 
-    QString removeDevice(QMap<QString, RemoteDevice*> &remoteDevices, RemoteDevice* device);
+    QString removeDevice(QMap<QString, QPointer<RemoteDevice>> &remoteDevices, RemoteDevice* device);
 
     void sendMsg();
     void reconnect(QString & key,QString & ip, int port, RemoteDevice* device);
@@ -147,7 +152,7 @@ private slots:
 private:
 
     void closeEvent(QCloseEvent *event);
-    QString parseResponse(QNetworkReply *reply, QUrl &url);
+    QString parseResponse(QNetworkReply *reply, QUrl url);
 
 signals:
     void processResponse(const QString &response);

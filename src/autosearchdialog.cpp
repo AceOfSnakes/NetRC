@@ -25,12 +25,12 @@
 #include <QMenu>
 #include <QDomDocument>
 
-RemoteDevice::RemoteDevice() {
-    port = 0;
-    socket = NULL;
+RemoteDevice::RemoteDevice(QObject *parent)
+    : QObject(parent), port(0), socket(nullptr) {
 }
 
-RemoteDevice::RemoteDevice(QString &url):RemoteDevice() {
+RemoteDevice::RemoteDevice(const QString &url, QObject *parent)
+    : RemoteDevice(parent) {
     m_url = url;
 }
 
@@ -43,7 +43,6 @@ void RemoteDevice::connectRemoteDevice(QString ip, unsigned int port) {
     connect((socket), SIGNAL(disconnected()), this, SLOT(_tcpDisconnected()));
     connect((socket), SIGNAL(readyRead()), this, SLOT(_dataAvailable()));
     connect((socket), SIGNAL(errorOccurred(QAbstractSocket::SocketError)), this,  SLOT(_tcpError(QAbstractSocket::SocketError)));
-    socket->disconnectFromHost();
 
     socket->connectToHost(ip, port);
     // try to connect ar abort after 0.5 seconds
@@ -58,7 +57,10 @@ void RemoteDevice::connectRemoteDevice(QString ip, unsigned int port) {
 
 RemoteDevice::~RemoteDevice() {
     if(socket != nullptr) {
-        socket->abort();
+        if(socket->state()== QAbstractSocket::ConnectingState) {
+            socket->abort();
+        }
+        socket->close();
         delete socket;
     }
 }
@@ -93,12 +95,12 @@ AutoSearchDialog::AutoSearchDialog(QWidget *parent,
 
             if (!socket->bind(QHostAddress::AnyIPv4, 0,
                               QUdpSocket::ReuseAddressHint | QUdpSocket::ShareAddress)) {
-                delete socket;
+                 socket->deleteLater();
                 continue;
             }
 
             if (!socket->joinMulticastGroup(groupAddress)) {
-                delete socket;
+                socket->deleteLater();
                 continue;
             }
             socket->setSocketOption(QAbstractSocket::MulticastTtlOption, 5);
@@ -129,7 +131,6 @@ AutoSearchDialog::AutoSearchDialog(QWidget *parent,
             ? ui->listWidget->setVisible(true)
             : ui->listWidget->setVisible(false);
     });
-
     //    void itemClicked(QListWidgetItem *item);
     //    void itemDoubleClicked(QListWidgetItem *item);
 
@@ -146,7 +147,6 @@ AutoSearchDialog::AutoSearchDialog(QWidget *parent,
                                                                .toUtf8().constData(), &ok));
         if(label->objectName().endsWith("Label")) {
             // Colored
-            label->setText(label->text().replace(0, 1, circle));
             label->setStyleSheet(QString("QLabel { color : ")
                                      .append(AutoSearchDialog::mapColored.value(m).name())
                                      .append("}"));
@@ -158,25 +158,34 @@ AutoSearchDialog::AutoSearchDialog(QWidget *parent,
 }
 
 AutoSearchDialog::~AutoSearchDialog() {
+    // 1. Stop incoming SSDP packets immediately
+    for (QUdpSocket *socket : multicatsSockets) {
+        if (socket) {
+            socket->disconnect(this);
+            socket->close();
+            delete socket;
+        }
+    }
+    multicatsSockets.clear();
 
-    // foreach (RemoteDevice* tmp, remoteDevices) {
-    //     qDebug() << "SocketState" << tmp->socket->state();
-    //     qDebug() << tmp;
-    //     tmp->socket->abort();
-    //     delete tmp;
-    // }
-    // remoteDevices.clear();
-    // foreach (RemoteDevice* tmp, deviceInList) {
-    //     qDebug() << "deviceInList SocketState" << tmp->socket->state();
-    //     qDebug() << tmp;
-    //      tmp->socket->abort();
-    //      delete tmp;
-    // }
-    // deviceInList.clear();
-    if(cryptoEngine != nullptr) {
-        delete cryptoEngine;
+    // 2. Abort any in-flight XML fetches (e.g., Synology/Emby) before destroying UI
+    for (QNetworkReply *reply : m_mgr.findChildren<QNetworkReply*>()) {
+        reply->disconnect(this);
+        reply->abort();
     }
 
+    // 3. Clean up devices and UI
+    if (cryptoEngine != nullptr) {
+        delete cryptoEngine;
+    }
+    qDeleteAll(remoteDevices);
+
+    for (QPointer<RemoteDevice> dev : remoteDevices) {
+        if (dev) {
+            delete dev;
+        }
+    }
+    remoteDevices.clear();
     delete ui;
 }
 
@@ -193,7 +202,6 @@ void AutoSearchDialog::changeEvent(QEvent *e) {
 
 void AutoSearchDialog::showDebug(const QString &value,
                                  const AutoSearchDialog::DebugColor &color) {
-    QString circ = circle;
 
     QColor messageColor;
         messageColor = mapColored.value(color);
@@ -201,7 +209,7 @@ void AutoSearchDialog::showDebug(const QString &value,
             .time()
             .toString("HH:mm:ss:zzz")
             .append(" ")
-                          .append(QString(circle).append(" ").append(value));
+                          .append(QString(mapNonColored.value(color)).append(" ").append(value));
 
     QLabel *label = new QLabel(dat);
     label->setStyleSheet(QString("QLabel { color : ")
@@ -214,7 +222,7 @@ void AutoSearchDialog::showDebug(const QString &value,
     ui->listWidget->setItemWidget(item, label);
 }
 
-QString AutoSearchDialog::parseResponse(QNetworkReply *reply, QUrl &url) {
+QString AutoSearchDialog::parseResponse(QNetworkReply *reply, QUrl url) {
 
     QString manufacturer;
     QString friendlyName;
@@ -225,7 +233,7 @@ QString AutoSearchDialog::parseResponse(QNetworkReply *reply, QUrl &url) {
     QDomDocument document;
 
     document.setContent(data);
-    //qDebug() << url << url.port() << document.toString();
+
     QDomNodeList nodes = document.childNodes();
 
     for (int i = 0; i < nodes.count(); i++) {
@@ -267,50 +275,39 @@ QString AutoSearchDialog::parseResponse(QNetworkReply *reply, QUrl &url) {
     // qDebug() << "Response" << document.toString();
     return friendlyName;
 }
+void AutoSearchDialog::newDevice(QString, QString ip, QString location) {
+    QUrl url(location);
 
-void AutoSearchDialog::newDevice(QString , QString ip, QString location) {
-    QUrl url = QUrl(location);
-    url.setPort(prefferedPort);
-    QEventLoop eventLoop;
+    QNetworkReply *reply = m_mgr.get(QNetworkRequest(url));
+    // 1. Always delete reply when finished, even if AutoSearchDialog ('this') is already closed
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
 
-    // "quit()" the event-loop, when the network request "finished()"
-    QNetworkAccessManager mgr;
-    QObject::connect(&mgr, SIGNAL(finished(QNetworkReply*)), &eventLoop, SLOT(quit()));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, ip, location, url]() {
+        reply->deleteLater();
 
-    QString modelName;
+        if (reply->error() != QNetworkReply::NoError) {
+            return;
+        }
 
-    QNetworkRequest req(QUrl(QString(location.toLatin1())));
-    QNetworkReply *reply = mgr.get(req);
-    eventLoop.exec(); // blocks stack until "finished()" has been called
+        QString modelName = parseResponse(reply, url);
+        if (modelName.isEmpty()) {
+            return; // Ignore non-TV UPnP devices like NAS/routers
+        }
 
-    if (reply->error() == QNetworkReply::NoError) {
-        //success
-        //Get your xml into xmlText(you can use QString instead og QByteArray)
-        modelName = parseResponse(reply, url);
-        delete reply;
-    } else {
-        delete reply;
-        eventLoop.quit();
-        return;
-    }
-    eventLoop.quit();
+        QString deviceKey = ip + "/" + QString::number(prefferedPort);
+//        qDebug() << "Check in" << remoteDevices << "Current"<<deviceKey;
+        if (!remoteDevices.contains(deviceKey)) {
+            qDebug() << "not found";
+            RemoteDevice *device = new RemoteDevice(location, this);
+            connect(device, &RemoteDevice::tcpConnected, this, &AutoSearchDialog::tcpConnected);
+            connect(device, &RemoteDevice::tcpDisconnected, this, &AutoSearchDialog::tcpDisconnected);
+            connect(device, &RemoteDevice::dataAvailable, this, &AutoSearchDialog::readString);
+            connect(device, &RemoteDevice::tcpError, this, &AutoSearchDialog::tcpError);
 
-    QString deviceKey =
-        modelName.append("/").append(QString::number(prefferedPort));
-
-
-    if (!remoteDevices.contains(deviceKey)) {
-        RemoteDevice *device = new RemoteDevice(location);
-        connect((device), SIGNAL(tcpConnected()), this, SLOT(tcpConnected()));
-        connect((device), SIGNAL(tcpDisconnected()), this,
-                SLOT(tcpDisconnected()));
-        connect((device), SIGNAL(dataAvailable()), this, SLOT(readString()));
-        connect((device), SIGNAL(tcpError(QAbstractSocket::SocketError)), this,
-                SLOT(tcpError(QAbstractSocket::SocketError)));
-
-        device->connectRemoteDevice(ip, prefferedPort);
-        remoteDevices.insert(deviceKey, device);
-    }
+            device->connectRemoteDevice(ip, prefferedPort);
+            remoteDevices.insert(deviceKey, device);
+        }
+    });
 }
 
 void AutoSearchDialog::tcpConnected() {
@@ -329,36 +326,49 @@ void AutoSearchDialog::tcpConnected() {
 void AutoSearchDialog::tcpDisconnected() {
 }
 
-QString AutoSearchDialog::removeDevice(QMap<QString,RemoteDevice*>  &m_RemoteDevices,RemoteDevice* device) {
-    foreach(QString key,m_RemoteDevices.keys()) {
-        if(device == m_RemoteDevices.value(key)) {
-            m_RemoteDevices.remove(key);
-            int index = key.lastIndexOf("/");
-            qDebug() << "Remove device state" << device->socket->state();
-            // device->socket->abort();
-            // delete device->socket;
-            key.truncate(index);
+QString AutoSearchDialog::removeDevice(QMap<QString, QPointer<RemoteDevice>> &m_RemoteDevices, RemoteDevice *device) {
+    if (!device) {
+        return QString();
+    }
+
+    for (auto it = m_RemoteDevices.begin(); it != m_RemoteDevices.end(); ++it) {
+        if (it.value() == device) {
+            QString key = it.key();
+            m_RemoteDevices.erase(it);
+
+            if (device->socket) {
+                qDebug() << "Remove device state" << device->socket->state();
+            }
+
+            device->disconnect(this);
+            device->deleteLater(); // Fixes the leak without crashing active signal stacks
+
+            int index = key.lastIndexOf('/');
+            if (index != -1) {
+                key.truncate(index);
+            }
             return key;
         }
     }
     return QString();
 }
+
 void AutoSearchDialog::reconnect(QString & key, QString & ip, int port, RemoteDevice* device){
     qDebug() << "reconnect" << ip << port;
     if (!key.isEmpty()/* && (port == 23 || port != 8102)*/) {
-        device = new RemoteDevice();
+        device = new RemoteDevice(this);
         connect((device), SIGNAL(tcpConnected()), this, SLOT(tcpConnected()));
         connect((device), SIGNAL(tcpDisconnected()), this, SLOT(tcpDisconnected()));
         connect((device), SIGNAL(dataAvailable()), this, SLOT(readString()));
         connect((device), SIGNAL(tcpError(QAbstractSocket::SocketError)), this,  SLOT(tcpError(QAbstractSocket::SocketError)));
-        if(port == 23 || port == 0) {
+//        if(port == 23 || port == 0) {
             device->connectRemoteDevice(ip, prefferedPort);
             remoteDevices.insert(key.append("/").append(QString::number(prefferedPort)), device);
-        } else {
+//        } else {
 //        if(port != 23) {
-            device->connectRemoteDevice(ip, 23);
-            remoteDevices.insert(key.append("/23"), device);
-        }
+//            device->connectRemoteDevice(ip, 23);
+//            remoteDevices.insert(key.append("/23"), device);
+//        }
     }
 }
 void AutoSearchDialog::readString() {
@@ -402,7 +412,7 @@ void AutoSearchDialog::readString() {
             qDebug() << pingResponseStart << "from" << dev->ip << dev->port;
        }
 
-        RemoteDevice* rd = new RemoteDevice();
+        RemoteDevice* rd = new RemoteDevice(this);
         rd->ip = device->ip;
         rd->port = device->port;
         QString key = removeDevice(remoteDevices, device);
@@ -420,13 +430,16 @@ void AutoSearchDialog::readString() {
             device->socket->abort();
         }
         device->socket->close();
-        device->socket->disconnect();
+        //device->socket->disconnect();
         device->deleteLater();
         deviceInList.removeOne(device);
         return;
     }
     else {
-        device->socket->abort();
+        if(device->socket->state() == QAbstractSocket::ConnectingState) {
+            device->socket->abort();
+        }
+
     }
 }
 

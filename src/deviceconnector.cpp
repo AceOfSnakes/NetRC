@@ -108,39 +108,37 @@ void DeviceConnector::setDevice(QString deviceFamily, QString device,
     img = logo.copy();
     loadLogo();
 }
-
 void DeviceConnector::autoSearchClicked() {
+    int searchResult = 0;
     do {
-        if(autoSearchDialog != nullptr) {
-            delete autoSearchDialog;
+        if (autoSearchDialog != nullptr) {
+            autoSearchDialog->disconnect(this);
+            autoSearchDialog->deleteLater();
+            autoSearchDialog = nullptr;
         }
         autoSearchDialog = new AutoSearchDialog(this,
                                                 settings.toMap().value("pingCommands").toList().at(0).toString(),
                                                 settings.toMap().value("pingResponseOk").toString(),
                                                 settings.toMap().value("pingResponseErr").toString(),
-                                                settings.toMap().value("trailer").isValid()?
-                                                    settings.toMap().value("trailer").toString():
+                                                settings.toMap().value("trailer").isValid() ?
+                                                    settings.toMap().value("trailer").toString() :
                                                     "\r",
                                                 settings.toMap().value("prefferedPort").toInt());
         autoSearchDialog->setWindowTitle(qApp->applicationName()
-                                         .append(". Auto Search \"")
-                                         .append(settings.toMap().value("family").toString()
-                                                 .append("\"")));
-        if(cryptoEnabled) {
+                                             .append(". Auto Search \"")
+                                             .append(settings.toMap().value("family").toString()
+                                                         .append("\"")));
+        if (cryptoEnabled) {
             autoSearchDialog->applyCryptoSettings(cryptoSettings);
         } else {
             autoSearchDialog->resetCryptoSettings();
         }
 
-        /*
-        connect(this, SIGNAL(send(const Qstring&)),
-                autoSearchDialog,
-                SLOT(showDebug(const QString&)));
-        */
         autoSearchDialog->exec();
-    } while(autoSearchDialog->result == 2);
+        searchResult = autoSearchDialog->result;
+    } while (searchResult == 2);
 
-    if(autoSearchDialog->result == 1) {
+    if (searchResult == 1) {
         QString ip = autoSearchDialog->selectedAddress;
         int port = autoSearchDialog->selectedPort;
         QStringList l = ip.split(reIP, Qt::SkipEmptyParts);
@@ -155,9 +153,14 @@ void DeviceConnector::autoSearchClicked() {
         deviceFamily = settings.toMap().value("family").toString();
         ui->line_DeviceName->setText(autoSearchDialog->selectedDevice);
     }
-    delete autoSearchDialog;
-    autoSearchDialog = nullptr;
+
+    if (autoSearchDialog != nullptr) {
+        autoSearchDialog->disconnect(this);
+        autoSearchDialog->deleteLater();
+        autoSearchDialog = nullptr;
+    }
 }
+
 QString DeviceConnector::getIpAddress() {
     return ui->lineEditIP1->text().append(".").append(ui->lineEditIP2->text()).append(".")
             .append(ui->lineEditIP3->text()).append(".").append(ui->lineEditIP4->text());

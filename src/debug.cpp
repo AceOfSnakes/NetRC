@@ -156,7 +156,7 @@ QWidget *Debug::createColoredWidget(QString & str, Color color){
 
 void Debug::display(const Color color, const QString str, bool crypted) {
     QString htmlColor;
-    QString circ = mapNonColored.value(color);;
+    QString circ = mapNonColored.value(color);
     Color xcolor = color;
 
     if(crypted && !ui->cryptCheckBox->isChecked()) {
