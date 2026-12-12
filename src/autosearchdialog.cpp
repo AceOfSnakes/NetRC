@@ -415,7 +415,7 @@ void AutoSearchDialog::readString() {
         rd->ip = device->ip;
         rd->port = device->port;
         QString key = removeDevice(remoteDevices, device);
-        deviceInList.append(rd);
+        // deviceInList.append(rd);
         ui->deviceListWidget->addItem(QString("%1 (%2:%3)").arg(key, device->ip).arg(device->port));
         if (ui->deviceListWidget->count() == 1) {
             ui->deviceListWidget->setCurrentRow(0);
