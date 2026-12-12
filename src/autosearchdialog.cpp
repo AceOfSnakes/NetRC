@@ -178,7 +178,6 @@ AutoSearchDialog::~AutoSearchDialog() {
     if (cryptoEngine != nullptr) {
         delete cryptoEngine;
     }
-    qDeleteAll(remoteDevices);
 
     for (QPointer<RemoteDevice> dev : remoteDevices) {
         if (dev) {
@@ -294,7 +293,7 @@ void AutoSearchDialog::newDevice(QString, QString ip, QString location) {
             return; // Ignore non-TV UPnP devices like NAS/routers
         }
 
-        QString deviceKey = ip + "/" + QString::number(prefferedPort);
+        QString deviceKey = modelName.append("/").append(QString::number(prefferedPort));
 //        qDebug() << "Check in" << remoteDevices << "Current"<<deviceKey;
         if (!remoteDevices.contains(deviceKey)) {
             qDebug() << "not found";
